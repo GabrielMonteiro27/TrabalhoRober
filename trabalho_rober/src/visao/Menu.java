@@ -36,6 +36,7 @@ public class Menu {
 
     private final GerenciadorEventos gerenciador;
     private final LeitorEntrada leitor;
+    private final ExportadorCsv exportador;
 
     /**
      * @param gerenciador serviço com as regras de negócio
@@ -44,6 +45,7 @@ public class Menu {
     public Menu(GerenciadorEventos gerenciador, LeitorEntrada leitor) {
         this.gerenciador = gerenciador;
         this.leitor = leitor;
+        this.exportador = new ExportadorCsv();
     }
 
     // ------------------------- Menu principal -------------------------
@@ -586,6 +588,7 @@ public class Menu {
             System.out.println("-------- RELATÓRIOS ---------");
             System.out.println("1. Vagas por evento");
             System.out.println("2. Presença por evento");
+            System.out.println("3. Exportar em CSV");
             System.out.println("0. Voltar");
             opcao = leitor.lerInteiro("Escolha uma opção: ", 0, 2);
 
@@ -596,6 +599,9 @@ public class Menu {
                         break;
                     case 2:
                         relatorioPresenca();
+                        break;
+                    case 3:
+                        exportarCsv();
                         break;
                     default:
                         break;
