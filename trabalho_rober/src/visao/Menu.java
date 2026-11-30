@@ -642,6 +642,39 @@ public class Menu {
         System.out.println("Taxa de presença: " + taxa + "%");
     }
 
+    /**
+     * Exporta o resumo dos eventos ou os inscritos de um evento em CSV, para
+     * abrir no Excel (RF15, Tela 8). O arquivo é gravado na pasta de onde o
+     * programa é executado.
+     *
+     * @throws SistemaEventosException se o código do evento não existir
+     */
+     private void exportarCsv() throws SistemaEventosException {
+        titulo("EXPORTAR EM CSV");
+        System.out.println(" 1. Resumo dos eventos");
+        System.out.println(" 2. Inscritos de um evento");
+        System.out.println(" 0. Voltar");
+        int opcao = leitor.lerInteiro("Escolha uma opção", 0, 2);
+        String arquivo;
+        int total;
+        try {
+            if (opcao == 1) {
+                arquivo = ExportadorCsv.ARQUIVO_EVENTOS;
+                total = exportador.exportarEventos(gerenciador.listarEventos(), arquivo);
+                ok(total + " eventos exportados.");
+            } else if (opcao == 2) {
+                Evento evento = gerenciador.buscarEvento(lerCodigoEvento("Código do evento"));
+                arquivo = ExportadorCsv.nomeArquivoInscritos(evento);
+                total = exportador.exportarInscritos(evento, arquivo);
+                ok(total + " inscritos de \"" + evento.getTitulo() + "\" exportados.");
+            } else {
+                return;
+            }
+            System.out.println("     Arquivo: " + new File(arquivo).getAbsolutePath());
+        } catch (IOException e) {
+            erro("Não foi possível gravar o arquivo: " + e.getMessage());
+        }
+    }
     // ------------------------------ toString / equals ------------------------------
 
     /** @return versão simples, só para cumprir o requisito */
