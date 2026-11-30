@@ -70,7 +70,7 @@ public class ExportadorCsv {
      * @return o arquivo gerado
      * @throws SistemaEventosException se não for possível gravar (por exemplo, arquivo aberto no Excel)
      */
-    public File exportarResumo(List<Evento> eventos) throws SistemaEventosException {
+    public File exportarEventos(List<Evento> eventos) throws SistemaEventosException {
         if (eventos == null) {
             throw new IllegalArgumentException("A lista de eventos não pode ser nula.");
         }
