@@ -1,5 +1,7 @@
 package persistencia;
 
+import java.io.IOException;
+
 import excecao.SistemaEventosException;
 
 /**
@@ -18,14 +20,16 @@ public interface Repositorio {
      *
      * @param dados base com pessoas, eventos e o contador de códigos
      * @throws SistemaEventosException se não for possível gravar os dados
+     * @throws IOException 
      */
-    void salvar(BaseDeDados dados) throws SistemaEventosException;
+    void salvar(BaseDeDados dados) throws SistemaEventosException, IOException;
 
     /**
      * Carrega a base de dados. Se ainda não houver dados salvos, devolve uma base vazia.
      *
      * @return a base carregada, nunca {@code null}
      * @throws SistemaEventosException se o arquivo existir mas não puder ser lido
+     * @throws IOException 
      */
-    BaseDeDados carregar() throws SistemaEventosException;
+    BaseDeDados carregar() throws SistemaEventosException, IOException;
 }

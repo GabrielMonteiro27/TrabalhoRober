@@ -47,15 +47,9 @@ public class RepositorioArquivo implements Repositorio {
      * @throws SistemaEventosException se ocorrer um erro de entrada e saída ao gravar
      */
     @Override
-    public void salvar(BaseDeDados dados) throws SistemaEventosException {
-        if (dados == null) {
-            throw new IllegalArgumentException("A base de dados não pode ser nula.");
-        }
+    public void salvar(BaseDeDados dados) throws IOException {
         try (ObjectOutputStream saida = new ObjectOutputStream(new FileOutputStream(caminho))) {
             saida.writeObject(dados);
-        } catch (IOException e) {
-            throw new SistemaEventosException(
-                    "Não foi possível salvar os dados em " + caminho + ": " + detalhe(e));
         }
     }
 
@@ -67,7 +61,7 @@ public class RepositorioArquivo implements Repositorio {
      * @throws SistemaEventosException se o arquivo estiver ilegível ou for de uma versão incompatível
      */
     @Override
-    public BaseDeDados carregar() throws SistemaEventosException {
+    public BaseDeDados carregar() throws IOException {
         File arquivo = new File(caminho);
         if (!arquivo.exists()) {
             return new BaseDeDados();
@@ -75,10 +69,10 @@ public class RepositorioArquivo implements Repositorio {
         try (ObjectInputStream entrada = new ObjectInputStream(new FileInputStream(arquivo))) {
             return (BaseDeDados) entrada.readObject();
         } catch (IOException e) {
-            throw new SistemaEventosException(
+            throw new IOException(
                     "Não foi possível ler os dados de " + caminho + ": " + detalhe(e));
         } catch (ClassNotFoundException e) {
-            throw new SistemaEventosException(
+            throw new IOException(
                     "O arquivo " + caminho + " contém uma classe que não existe mais no sistema.");
         }
     }

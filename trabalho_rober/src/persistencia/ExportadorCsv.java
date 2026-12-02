@@ -1,226 +1,207 @@
 package persistencia;
 
-import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
-import java.io.Writer;
+import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
-import excecao.SistemaEventosException;
 import modelo.Evento;
 import modelo.Inscricao;
 import modelo.Participante;
 
 /**
- * Exporta relatórios em CSV (RF15, extra), como na Tela 8 do documento:
- * <ul>
- *   <li><b>Resumo dos eventos</b> → {@code eventos.csv}, uma linha por evento;</li>
- *   <li><b>Inscritos de um evento</b> → {@code inscritos-CODIGO.csv}, uma linha por inscrito confirmado.</li>
- * </ul>
- * Os arquivos são feitos para abrir com duplo clique no Excel: ponto e vírgula como
- * separador, UTF-8 com BOM (acentos corretos) e uma primeira linha {@code sep=;}
- * que o Excel lê como instrução, sem mostrá-la. CPF sai formatado (texto) para o
- * Excel não apagar os zeros à esquerda.
+ * Exporta relatórios em CSV, prontos para abrir no Excel, no LibreOffice ou no
+ * Google Planilhas (RF15).
+ * <p>
+ * Usa ponto e vírgula como separador e grava em UTF-8 com BOM. É o formato que
+ * o Excel em português abre direto, com as colunas separadas e os acentos
+ * corretos. A vírgula não serve como separador porque, em português, ela é o
+ * separador decimal (80,0%).
  */
 public class ExportadorCsv {
 
-    private static final String SEPARADOR = ";";
-    private static final String QUEBRA_LINHA = "\r\n";
-    private static final DateTimeFormatter FORMATO_DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-    private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final Locale PT_BR = new Locale("pt", "BR");
+    /** Separador de colunas. */
+    public static final char SEPARADOR = ';';
 
-    private static final String CABECALHO_EVENTOS = String.join(SEPARADOR,
-            "Código", "Título", "Tipo", "Data e hora", "Status", "Capacidade",
-            "Inscritos confirmados", "Vagas restantes", "Presentes", "Taxa de presença");
-
-    private static final String CABECALHO_INSCRITOS = String.join(SEPARADOR,
-            "CPF", "Nome", "E-mail", "Instituição", "Data da inscrição", "Presente");
-
-    private final String pasta;
-
-    /** Grava na pasta onde o programa roda. */
-    public ExportadorCsv() {
-        this(".");
-    }
+    /** Nome do arquivo do resumo de eventos. */
+    public static final String ARQUIVO_EVENTOS = "eventos.csv";
 
     /**
-     * @param pasta pasta onde os arquivos CSV serão gravados (criada se não existir)
-     * @throws IllegalArgumentException se a pasta estiver vazia
+     * Marca invisível no início do arquivo que avisa ao Excel que o texto está
+     * em UTF-8. Sem ela, os acentos aparecem trocados.
      */
-    public ExportadorCsv(String pasta) {
-        if (pasta == null || pasta.trim().isEmpty()) {
-            throw new IllegalArgumentException("A pasta não pode ficar vazia.");
-        }
-        this.pasta = pasta.trim();
-    }
+    private static final String BOM = "﻿";
+
+    private static final Locale PT_BR = Locale.forLanguageTag("pt-BR");
 
     /**
-     * Gera {@code eventos.csv}: vagas e presença de cada evento, em ordem de data.
-     * Se o arquivo já existir, é substituído.
+     * Exporta uma linha por evento, com vagas e presença.
      *
-     * @param eventos eventos a exportar (a lista original não é alterada)
-     * @return o arquivo gerado
-     * @throws SistemaEventosException se não for possível gravar (por exemplo, arquivo aberto no Excel)
+     * @param eventos eventos a exportar, na ordem em que devem aparecer
+     * @param caminho nome ou caminho do arquivo, por exemplo {@link #ARQUIVO_EVENTOS}
+     * @return quantos eventos foram exportados
+     * @throws IOException se não for possível gravar o arquivo
      */
-    public File exportarEventos(List<Evento> eventos) throws SistemaEventosException {
-        if (eventos == null) {
-            throw new IllegalArgumentException("A lista de eventos não pode ser nula.");
-        }
-        List<Evento> ordenados = new ArrayList<>(eventos);
-        ordenados.sort(null); // Evento implementa Comparable: ordem de data
-        List<String> linhas = new ArrayList<>();
-        for (Evento e : ordenados) {
-            linhas.add(linhaEvento(e));
-        }
-        return gravar("eventos.csv", CABECALHO_EVENTOS, linhas);
-    }
-
-    /**
-     * Gera {@code inscritos-CODIGO.csv} com os inscritos confirmados do evento,
-     * em ordem alfabética de nome. Se o arquivo já existir, é substituído.
-     *
-     * @param evento evento cujos inscritos serão exportados
-     * @return o arquivo gerado
-     * @throws SistemaEventosException se não for possível gravar (por exemplo, arquivo aberto no Excel)
-     */
-    public File exportarInscritos(Evento evento) throws SistemaEventosException {
-        if (evento == null) {
-            throw new IllegalArgumentException("O evento não pode ser nulo.");
-        }
-        List<Inscricao> confirmadas = new ArrayList<>();
-        for (Inscricao i : evento.getInscricoes()) {
-            // confirmada = é a inscrição confirmada que o evento tem para esse participante
-            if (evento.buscarInscricaoConfirmada(i.getParticipante()).filter(c -> c == i).isPresent()) {
-                confirmadas.add(i);
+    public int exportarEventos(List<Evento> eventos, String caminho) throws IOException {
+        try (PrintWriter saida = abrir(caminho)) {
+            escreverLinha(saida, "Código", "Título", "Tipo", "Data e hora", "Status", "Capacidade",
+                    "Ocupadas", "Livres", "Presentes", "Taxa de presença", "Organizador", "Acesso");
+            for (Evento evento : eventos) {
+                escreverLinha(saida,
+                        evento.getCodigo(),
+                        evento.getTitulo(),
+                        evento.getTipo(),
+                        evento.getDataHora().format(Evento.FORMATO_DATA_HORA),
+                        evento.getStatus().name(),
+                        String.valueOf(evento.getCapacidade()),
+                        String.valueOf(evento.getQuantidadeConfirmadas()),
+                        String.valueOf(evento.getVagasDisponiveis()),
+                        String.valueOf(evento.getQuantidadePresentes()),
+                        String.format(PT_BR, "%.1f%%", evento.getTaxaPresenca() * 100),
+                        evento.getOrganizador().getNome(),
+                        evento.getInformacoesAcesso());
             }
+            verificarErro(saida, caminho);
         }
-        confirmadas.sort(Comparator.comparing(i -> i.getParticipante().getNome(), String.CASE_INSENSITIVE_ORDER));
-
-        List<String> linhas = new ArrayList<>();
-        for (Inscricao i : confirmadas) {
-            linhas.add(linhaInscrito(i));
-        }
-        String codigoSeguro = evento.getCodigo().replaceAll("[^A-Za-z0-9_-]", "_");
-        return gravar("inscritos-" + codigoSeguro + ".csv", CABECALHO_INSCRITOS, linhas);
+        return eventos.size();
     }
 
     /**
-     * Escreve o arquivo: BOM, linha {@code sep=;}, cabeçalho e as linhas de dados.
+     * Exporta os inscritos confirmados de um evento, com a presença. Serve, por
+     * exemplo, como lista de presença impressa.
      *
-     * @param nomeArquivo nome do arquivo dentro da pasta
-     * @param cabecalho   linha de títulos das colunas
-     * @param linhas      linhas de dados
-     * @return o arquivo gravado
-     * @throws SistemaEventosException se ocorrer erro de gravação
+     * @param evento  evento cujos inscritos serão exportados
+     * @param caminho nome ou caminho do arquivo, por exemplo o de {@link #nomeArquivoInscritos(Evento)}
+     * @return quantos inscritos foram exportados
+     * @throws IOException se não for possível gravar o arquivo
      */
-    private File gravar(String nomeArquivo, String cabecalho, List<String> linhas)
-            throws SistemaEventosException {
-        File dir = new File(pasta);
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-        File arquivo = new File(dir, nomeArquivo);
-        try (Writer saida = new OutputStreamWriter(new FileOutputStream(arquivo), StandardCharsets.UTF_8)) {
-            saida.write('\uFEFF'); // BOM: o Excel reconhece o UTF-8 e mostra os acentos
-            saida.write("sep=" + SEPARADOR + QUEBRA_LINHA); // separador de colunas, em qualquer idioma
-            saida.write(cabecalho + QUEBRA_LINHA);
-            for (String linha : linhas) {
-                saida.write(linha + QUEBRA_LINHA);
+    public int exportarInscritos(Evento evento, String caminho) throws IOException {
+        List<Inscricao> inscritos = evento.getInscricoesConfirmadas();
+        try (PrintWriter saida = abrir(caminho)) {
+            escreverLinha(saida, "Nº", "Nome", "CPF", "E-mail", "Instituição", "Data da inscrição", "Presente");
+            int numero = 1;
+            for (Inscricao inscricao : inscritos) {
+                Participante participante = inscricao.getParticipante();
+                escreverLinha(saida,
+                        String.valueOf(numero),
+                        participante.getNome(),
+                        participante.getCpfFormatado(),
+                        participante.getEmail(),
+                        participante.getInstituicao(),
+                        inscricao.getDataInscricao().format(Evento.FORMATO_DATA_HORA),
+                        inscricao.isPresente() ? "Sim" : "Não");
+                numero++;
             }
-        } catch (IOException e) {
-            throw new SistemaEventosException("Não foi possível gravar " + arquivo.getPath()
-                    + ". Se ele estiver aberto no Excel, feche-o e tente de novo.");
+            verificarErro(saida, caminho);
         }
-        return arquivo;
+        return inscritos.size();
     }
 
     /**
-     * @param e evento
-     * @return a linha CSV do evento, sem a quebra de linha final
+     * @param evento evento exportado
+     * @return o nome do arquivo de inscritos, por exemplo "inscritos-EV004.csv"
      */
-    private String linhaEvento(Evento e) {
-        int confirmados = e.getCapacidade() - e.getVagasDisponiveis();
-        int presentes = 0;
-        for (Inscricao i : e.getInscricoes()) {
-            if (i.isPresente()) {
-                presentes++;
-            }
-        }
-        double taxa = confirmados == 0 ? 0.0 : presentes * 100.0 / confirmados;
-        return String.join(SEPARADOR,
-                campo(e.getCodigo()),
-                campo(e.getTitulo()),
-                campo(e.getTipo()),
-                campo(e.getDataHora().format(FORMATO_DATA_HORA)),
-                campo(String.valueOf(e.getStatus())),
-                String.valueOf(e.getCapacidade()),
-                String.valueOf(confirmados),
-                String.valueOf(e.getVagasDisponiveis()),
-                String.valueOf(presentes),
-                String.format(PT_BR, "%.1f%%", taxa));
+    public static String nomeArquivoInscritos(Evento evento) {
+        return "inscritos-" + evento.getCodigo() + ".csv";
     }
 
     /**
-     * @param i inscrição confirmada
-     * @return a linha CSV do inscrito, sem a quebra de linha final
-     */
-    private String linhaInscrito(Inscricao i) {
-        Participante p = i.getParticipante();
-        return String.join(SEPARADOR,
-                campo(p.getCpfFormatado()),
-                campo(p.getNome()),
-                campo(p.getEmail()),
-                campo(p.getDetalhe()), // para participante, é a instituição
-                campo(i.getData().format(FORMATO_DATA)),
-                i.isPresente() ? "Sim" : "Não");
-    }
-
-    /**
-     * Protege um texto para o CSV: se tiver separador, aspas ou quebra de linha,
-     * coloca entre aspas e dobra as aspas internas.
+     * Prepara um valor para ir em uma célula do CSV.
+     * <ul>
+     *   <li>Valores com ponto e vírgula, aspas ou quebra de linha ficam entre
+     *       aspas, e as aspas internas são duplicadas (padrão CSV).</li>
+     *   <li>Valores que começam com =, +, - ou @ recebem um apóstrofo na frente,
+     *       para o Excel não tratá-los como fórmula.</li>
+     * </ul>
      *
-     * @param texto texto original
+     * @param valor texto original
      * @return o texto pronto para o CSV
      */
-    static String campo(String texto) {
-        if (texto == null) {
+    public static String escapar(String valor) {
+        if (valor == null || valor.isEmpty()) {
             return "";
         }
-        boolean precisaAspas = texto.contains(SEPARADOR) || texto.contains("\"")
-                || texto.contains("\n") || texto.contains("\r");
-        return precisaAspas ? "\"" + texto.replace("\"", "\"\"") + "\"" : texto;
-    }
-
-    /** @return por exemplo {@code ExportadorCsv{pasta='.'}} */
-    @Override
-    public String toString() {
-        return "ExportadorCsv{pasta='" + pasta + "'}";
+        String texto = valor;
+        char primeiro = texto.charAt(0);
+        if (primeiro == '=' || primeiro == '+' || primeiro == '-' || primeiro == '@') {
+            texto = "'" + texto;
+        }
+        boolean precisaAspas = texto.indexOf(SEPARADOR) >= 0 || texto.indexOf('"') >= 0
+                || texto.indexOf('\n') >= 0 || texto.indexOf('\r') >= 0;
+        if (precisaAspas) {
+            return "\"" + texto.replace("\"", "\"\"") + "\"";
+        }
+        return texto;
     }
 
     /**
-     * Dois exportadores são iguais quando gravam na mesma pasta.
+     * Abre o arquivo para escrita em UTF-8 e grava o BOM.
+     *
+     * @param caminho nome ou caminho do arquivo
+     * @return o escritor pronto para uso
+     * @throws IOException se não for possível criar o arquivo
+     */
+    private PrintWriter abrir(String caminho) throws IOException {
+        PrintWriter saida = new PrintWriter(new OutputStreamWriter(new FileOutputStream(caminho), StandardCharsets.UTF_8));
+        saida.print(BOM);
+        return saida;
+    }
+
+    /**
+     * Escreve uma linha do CSV, terminada em \r\n, como manda o padrão do formato.
+     *
+     * @param saida  escritor do arquivo
+     * @param campos valores das colunas, na ordem
+     */
+    private void escreverLinha(PrintWriter saida, String... campos) {
+        StringBuilder linha = new StringBuilder();
+        for (int i = 0; i < campos.length; i++) {
+            if (i > 0) {
+                linha.append(SEPARADOR);
+            }
+            linha.append(escapar(campos[i]));
+        }
+        saida.print(linha);
+        saida.print("\r\n");
+    }
+
+    /**
+     * O {@link PrintWriter} não lança exceção quando a gravação falha; ele só
+     * marca o erro. Este método confere a marca e lança a exceção.
+     *
+     * @param saida   escritor do arquivo
+     * @param caminho nome do arquivo, usado na mensagem
+     * @throws IOException se houve erro de gravação
+     */
+    private void verificarErro(PrintWriter saida, String caminho) throws IOException {
+        if (saida.checkError()) {
+            throw new IOException("erro ao gravar " + caminho + ".");
+        }
+    }
+
+    /** @return o nome da classe e o separador usado */
+    @Override
+    public String toString() {
+        return "ExportadorCsv[separador=" + SEPARADOR + ", UTF-8 com BOM]";
+    }
+
+    /**
+     * O exportador não guarda estado: qualquer {@code ExportadorCsv} é igual a outro.
      *
      * @param obj objeto a comparar
-     * @return {@code true} se a pasta for a mesma
+     * @return {@code true} se o outro objeto também for um {@code ExportadorCsv}
      */
     @Override
     public boolean equals(Object obj) {
-        if (this == obj) return true;
-        if (!(obj instanceof ExportadorCsv)) return false;
-        return pasta.equals(((ExportadorCsv) obj).pasta);
+        return obj != null && getClass() == obj.getClass();
     }
 
-    /** @return código hash coerente com {@link #equals(Object)} */
+    /** @return o mesmo valor para todos os exportadores */
     @Override
     public int hashCode() {
-        return Objects.hash(pasta);
+        return ExportadorCsv.class.hashCode();
     }
 }
