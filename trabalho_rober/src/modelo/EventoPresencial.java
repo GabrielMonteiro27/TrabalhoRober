@@ -38,7 +38,7 @@ public class EventoPresencial extends Evento {
     /** @return "Local: endereço - sala" */
     @Override
     public String getInformacoesAcesso() {
-        return "Local: " + endereco + " - " + sala;
+        return endereco + " — " + sala;
     }
 
     /** @return "Presencial" */

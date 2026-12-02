@@ -32,7 +32,7 @@ public class Organizador extends Pessoa {
     /** @return o cargo, que é o "detalhe" do organizador */
     @Override
     public String getDetalhe() {
-        return "Cargo: " + cargo;
+        return cargo;
     }
 
     /** @return o cargo */

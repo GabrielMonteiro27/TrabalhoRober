@@ -14,7 +14,7 @@ import java.util.Optional;
  * diz do seu jeito como o evento é acessado ({@link #getInformacoesAcesso()})
  * e qual é o seu tipo ({@link #getTipo()}).
  * Cada evento guarda a lista das suas inscrições (composição), e por isso
- * ele mesmo consegue calcular as vagas livres, os presentes e a taxa de
+ * ele mesmo consegue calcular as capacidade livres, os presentes e a taxa de
  * presença.
  * Implementa Comparable para a lista de eventos sair em ordem de data.
  *
@@ -25,7 +25,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     private static final long serialVersionUID = 1L;
 
     /** Formato usado para mostrar data e hora na tela, ex.: 10/12/2026 19:00 */
-    private static final DateTimeFormatter FORMATO_DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    public static final DateTimeFormatter FORMATO_DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     /** Formato usado para mostrar só a data, ex.: 08/12/2026 */
     private static final DateTimeFormatter FORMATO_DATA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
@@ -35,7 +35,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     private String descricao;
     private LocalDateTime dataHora;
     private LocalDate dataLimiteInscricao;
-    private int vagas;
+    private int capacidade;
     private StatusEvento status;
     private Organizador organizador;
     private List<Inscricao> inscricoes = new ArrayList<>();
@@ -48,12 +48,12 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
      * @param descricao           descrição (pode ficar vazia)
      * @param dataHora            data e hora em que o evento acontece
      * @param dataLimiteInscricao último dia para se inscrever
-     * @param vagas               quantidade de vagas, maior que zero
+     * @param capacidade               quantidade de capacidade, maior que zero
      * @param organizador         quem organiza o evento
      * @throws IllegalArgumentException se algum dado for inválido
      */
     protected Evento(String codigo, String titulo, String descricao, LocalDateTime dataHora,
-                     LocalDate dataLimiteInscricao, int vagas, Organizador organizador) {
+                     LocalDate dataLimiteInscricao, int capacidade, Organizador organizador) {
         if (codigo == null || codigo.trim().isEmpty()) {
             throw new IllegalArgumentException("O código do evento é obrigatório.");
         }
@@ -64,7 +64,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
         setTitulo(titulo);
         setDescricao(descricao);
         alterarDatas(dataHora, dataLimiteInscricao);
-        setVagas(vagas);
+        setCapacidade (capacidade);
         this.organizador = organizador;
         this.status = StatusEvento.ABERTO;
     }
@@ -79,7 +79,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     public int getQuantidadeConfirmadas() {
         int contador = 0;
         for (Inscricao i : inscricoes) {
-            if (i.isConfirmada()) {
+            if (i.estaConfirmada()) {
                 contador++;
             }
         }
@@ -87,13 +87,13 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     }
 
     /**
-     * Vagas livres = total de vagas menos as inscrições confirmadas.
+     * Vagas livres = total de capacidade menos as inscrições confirmadas.
      * Por isso cancelar uma inscrição já libera a vaga.
      *
-     * @return quantidade de vagas que ainda sobram
+     * @return quantidade de capacidade que ainda sobram
      */
     public int getVagasDisponiveis() {
-        return vagas - getQuantidadeConfirmadas();
+        return capacidade - getQuantidadeConfirmadas();
     }
 
     /**
@@ -104,7 +104,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     public int getQuantidadePresentes() {
         int contador = 0;
         for (Inscricao i : inscricoes) {
-            if (i.isConfirmada() && i.isPresente()) {
+            if (i.estaConfirmada() && i.isPresente()) {
                 contador++;
             }
         }
@@ -121,7 +121,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
         if (confirmadas == 0) {
             return 0; // pra não dividir por zero
         }
-        return getQuantidadePresentes() * 100.0 / confirmadas;
+        return (double) getQuantidadePresentes() / confirmadas;
     }
 
     /**
@@ -131,7 +131,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
      * @param hoje data de hoje
      * @return true se ainda dá pra se inscrever
      */
-    public boolean inscricoesAbertas(LocalDate hoje) {
+    public boolean aceitaInscricao(LocalDate hoje) {
         return status == StatusEvento.ABERTO && !hoje.isAfter(dataLimiteInscricao);
     }
 
@@ -152,22 +152,21 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     }
 
     /**
-     * Procura a inscrição CONFIRMADA de um CPF neste evento (usado no check-in).
+     * Procura a inscrição confirmada de um participante.
      *
-     * @param cpf CPF com 11 dígitos
-     * @return a inscrição confirmada, ou um Optional vazio
+     * @param participante participante procurado
+     * @return a inscrição confirmada, ou {@code Optional.empty()} se não houver
      */
-    public Optional<Inscricao> buscarInscricaoConfirmada(String cpf) {
-        for (Inscricao i : inscricoes) {
-            if (i.isConfirmada() && i.getParticipante().getCpf().equals(cpf)) {
-                return Optional.of(i);
-            }
+    public Optional<Inscricao> buscarInscricaoConfirmada(Participante participante) {
+        Optional<Inscricao> inscricao = buscarInscricao(participante);
+        if (inscricao.isPresent() && inscricao.get().estaConfirmada()) {
+            return inscricao;
         }
         return Optional.empty();
     }
-
+    
     /**
-     * Adiciona uma inscrição nova na lista. As regras (vagas, prazo,
+     * Adiciona uma inscrição nova na lista. As regras  capacidade, prazo,
      * duplicada) são conferidas antes, no GerenciadorEventos.
      *
      * @param inscricao inscrição a adicionar
@@ -191,7 +190,7 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
     public List<Inscricao> getInscricoesConfirmadas() {
         List<Inscricao> confirmadas = new ArrayList<>();
         for (Inscricao i : inscricoes) {
-            if (i.isConfirmada()) {
+            if (i.estaConfirmada()) {
                 confirmadas.add(i);
             }
         }
@@ -316,24 +315,24 @@ public abstract class Evento implements Comparable<Evento>, Serializable {
         this.dataLimiteInscricao = dataLimiteInscricao;
     }
 
-    /** @return total de vagas */
-    public int getVagas() {
-        return vagas;
+    /** @return total de capacidade */
+    public int getCapacidade() {
+        return capacidade;
     }
 
     /**
-     * @param vagas novo total de vagas
+     * @param capacidade novo total de capacidade
      * @throws IllegalArgumentException se for zero/negativo ou menor que os inscritos confirmados
      */
-    public void setVagas(int vagas) {
-        if (vagas <= 0) {
-            throw new IllegalArgumentException("O número de vagas deve ser maior que zero.");
+    public void setCapacidade(int capacidade) {
+        if  (capacidade <= 0) {
+            throw new IllegalArgumentException("O número de capacidade deve ser maior que zero.");
         }
-        if (vagas < getQuantidadeConfirmadas()) {
+        if  (capacidade < getQuantidadeConfirmadas()) {
             throw new IllegalArgumentException("O evento já tem " + getQuantidadeConfirmadas()
-                    + " inscritos, não dá pra deixar menos vagas que isso.");
+                    + " inscritos, não dá pra deixar menos capacidade que isso.");
         }
-        this.vagas = vagas;
+        this.capacidade = capacidade;
     }
 
     /** @return o status (ABERTO, CANCELADO ou REALIZADO) */

@@ -35,7 +35,7 @@ public class Participante extends Pessoa {
     /** @return a instituição, que é o "detalhe" do participante */
     @Override
     public String getDetalhe() {
-        return "Instituição: " + instituicao;
+        return instituicao;
     }
 
     /** @return a instituição */

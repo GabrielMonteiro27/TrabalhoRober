@@ -35,10 +35,24 @@ public class EventoOnline extends Evento {
         setPlataforma(plataforma);
     }
 
+     /**
+     * Confere se o link começa com http:// ou https:// e não tem espaços.
+     *
+     * @param link link a conferir
+     * @return {@code true} se o formato for válido
+     */
+    public static boolean linkValido(String link) {
+        if (link == null) {
+            return false;
+        }
+        String l = link.trim().toLowerCase();
+        return (l.startsWith("http://") || l.startsWith("https://")) && !l.contains(" ") && l.length() > 8;
+    }
+
     /** @return "Acesso: link (plataforma)" */
     @Override
     public String getInformacoesAcesso() {
-        return "Acesso: " + link + " (" + plataforma + ")";
+        return link + " (" + plataforma + ")";
     }
 
     /** @return "Online" */
@@ -57,8 +71,8 @@ public class EventoOnline extends Evento {
      * @throws IllegalArgumentException se estiver vazio
      */
     public void setLink(String link) {
-        if (link == null || link.trim().isEmpty()) {
-            throw new IllegalArgumentException("O link não pode ficar vazio.");
+        if (!linkValido(link)) {
+            throw new IllegalArgumentException("O link deve começar com http:// ou https://.");
         }
         this.link = link.trim();
     }

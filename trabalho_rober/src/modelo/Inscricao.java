@@ -2,7 +2,6 @@ package modelo;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 
 /**
  * Inscrição de um participante em um evento.
@@ -18,15 +17,11 @@ public class Inscricao implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    private static final DateTimeFormatter FORMATO = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-
     private Participante participante;
     private Evento evento;
     private LocalDateTime dataInscricao;
     private StatusInscricao status;
     private boolean presente;
-    private LocalDateTime dataHoraPresenca;
-
     /**
      * Cria uma inscrição já CONFIRMADA, com a data e hora de agora.
      *
@@ -34,16 +29,13 @@ public class Inscricao implements Serializable {
      * @param evento       em qual evento
      * @throws IllegalArgumentException se o participante ou o evento forem nulos
      */
-    public Inscricao(Participante participante, Evento evento) {
-        if (participante == null) {
-            throw new IllegalArgumentException("O participante é obrigatório.");
-        }
-        if (evento == null) {
-            throw new IllegalArgumentException("O evento é obrigatório.");
+    public Inscricao(Participante participante, Evento evento, LocalDateTime dataInscricao) {
+        if (participante == null || evento == null || dataInscricao == null)  {
+            throw new IllegalArgumentException("Participante, evento e data da inscrição são obrigatórios.");
         }
         this.participante = participante;
         this.evento = evento;
-        this.dataInscricao = LocalDateTime.now();
+        this.dataInscricao = dataInscricao;
         this.status = StatusInscricao.CONFIRMADA;
         this.presente = false;
     }
@@ -54,17 +46,17 @@ public class Inscricao implements Serializable {
      */
     public void cancelar() {
         status = StatusInscricao.CANCELADA;
+        presente = false;
     }
 
     /**
      * Volta uma inscrição cancelada para CONFIRMADA (quando a pessoa se
      * inscreve de novo). A data da inscrição é atualizada e a presença zerada.
      */
-    public void reativar() {
+    public void reativar(LocalDateTime agora) {
         status = StatusInscricao.CONFIRMADA;
-        dataInscricao = LocalDateTime.now();
+        dataInscricao = agora;
         presente = false;
-        dataHoraPresenca = null;
     }
 
     /**
@@ -73,25 +65,15 @@ public class Inscricao implements Serializable {
      * @throws IllegalStateException se a inscrição estiver cancelada ou a presença já tiver sido registrada
      */
     public void registrarPresenca() {
-        if (status == StatusInscricao.CANCELADA) {
-            throw new IllegalStateException("Inscrição cancelada não pode fazer check-in.");
-        }
-        if (presente) {
-            throw new IllegalStateException("A presença já foi registrada em "
-                    + dataHoraPresenca.format(FORMATO) + ".");
+      if (!estaConfirmada()) {
+            throw new IllegalStateException("Só é possível registrar presença em inscrição confirmada.");
         }
         presente = true;
-        dataHoraPresenca = LocalDateTime.now();
     }
 
     /** @return true se o status for CONFIRMADA */
-    public boolean isConfirmada() {
+    public boolean estaConfirmada() {
         return status == StatusInscricao.CONFIRMADA;
-    }
-
-    /** @return true se já fez check-in */
-    public boolean isPresente() {
-        return presente;
     }
 
     /** @return o participante */
@@ -114,9 +96,9 @@ public class Inscricao implements Serializable {
         return status;
     }
 
-    /** @return quando fez o check-in, ou null se ainda não fez */
-    public LocalDateTime getDataHoraPresenca() {
-        return dataHoraPresenca;
+    /** @return true se já fez check-in */
+    public boolean isPresente() {
+        return presente;
     }
 
     /**
@@ -146,13 +128,8 @@ public class Inscricao implements Serializable {
      * @return texto da inscrição
      */
     @Override
-    public String toString() {
-        String texto = participante.getNome() + " (CPF " + participante.getCpfFormatado() + ") | "
-                + evento.getCodigo() + " - " + evento.getTitulo() + " | " + status
-                + " | inscrito em " + dataInscricao.format(FORMATO);
-        if (presente) {
-            texto = texto + " | presença em " + dataHoraPresenca.format(FORMATO);
-        }
-        return texto;
+ public String toString() {
+        return participante.getNome() + " → " + evento.getCodigo() + " " + evento.getTitulo()
+                + " [" + status + (presente ? ", presente" : "") + "]";
     }
 }
