@@ -1,5 +1,8 @@
 package visao;
 
+
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -13,6 +16,7 @@ import modelo.Organizador;
 import modelo.Participante;
 import modelo.Pessoa;
 import modelo.StatusEvento;
+import persistencia.ExportadorCsv;
 import servico.GerenciadorEventos;
 
 /**
@@ -50,8 +54,9 @@ public class Menu {
 
     // ------------------------- Menu principal -------------------------
 
-    /** Mostra o menu principal e repete até o usuário escolher "Salvar e sair". */
-    public void executar() {
+    /** Mostra o menu principal e repete até o usuário escolher "Salvar e sair". 
+     * @throws IOException */
+    public void executar() throws IOException {
         int opcao;
         do {
             System.out.println();
@@ -93,8 +98,9 @@ public class Menu {
 
     // ------------------------------ Pessoas (Anderson) ------------------------------
 
-    /** Submenu Pessoas: cadastrar, listar, buscar, editar e remover. */
-    public void menuPessoas() {
+    /** Submenu Pessoas: cadastrar, listar, buscar, editar e remover. 
+     * @throws IOException */
+    public void menuPessoas() throws IOException {
         int opcao;
         do {
             System.out.println();
@@ -148,6 +154,27 @@ public class Menu {
         System.out.println("[OK] Participante cadastrado com sucesso.");
     }
 
+    /**
+     * Mostra os organizadores cadastrados e lê o CPF de um deles.
+     *
+     * @return o organizador escolhido
+     */
+    private Organizador lerOrganizador() {
+        System.out.print("Organizadores:");
+        for (Organizador organizador : gerenciador.listarOrganizadores()) {
+            System.out.print(" " + organizador.getNome() + " (" + organizador.getCpfFormatado() + ");");
+        }
+        System.out.println();
+        while (true) {
+            String cpf = leitor.lerCpf("CPF do organizador");
+            try {
+                return gerenciador.buscarOrganizador(cpf);
+            } catch (SistemaEventosException e) {
+                erro(e.getMessage());
+            }
+        }
+    }
+
     private void cadastrarOrganizador() throws SistemaEventosException {
         System.out.println("------ CADASTRAR ORGANIZADOR ------");
         String nome = leitor.lerTexto("Nome: ");
@@ -182,7 +209,7 @@ public class Menu {
         mostrarPessoa(p);
     }
 
-    private void editarPessoa() throws SistemaEventosException {
+    private void editarPessoa() throws SistemaEventosException, IOException {
         String cpf = leitor.lerCpf("CPF da pessoa a editar: ");
         Pessoa p = gerenciador.buscarPessoa(cpf);
         System.out.println("Editando: ");
@@ -220,7 +247,7 @@ public class Menu {
         System.out.println("[OK] Pessoa atualizada com sucesso.");
     }
 
-    private void removerPessoa() throws SistemaEventosException {
+    private void removerPessoa() throws SistemaEventosException, IOException {
         String cpf = leitor.lerCpf("CPF da pessoa a remover: ");
         Pessoa p = gerenciador.buscarPessoa(cpf);
         if (leitor.lerSimNao("Remover " + p.getNome() + "?")) {
@@ -233,8 +260,9 @@ public class Menu {
 
     // ------------------------------ Eventos (Uriel) ------------------------------
 
-    /** Tela 2: submenu Eventos. */
-    public void menuEventos() {
+    /** Tela 2: submenu Eventos. 
+     * @throws IOException */
+    public void menuEventos() throws IOException {
         int opcao;
         do {
             System.out.println();
@@ -285,34 +313,59 @@ public class Menu {
      *
      * @param presencial true para presencial, false para online
      */
-    private void cadastrarEvento(boolean presencial) throws SistemaEventosException {
-        if (presencial) {
-            System.out.println("------ CADASTRAR EVENTO PRESENCIAL ------");
-        } else {
-            System.out.println("------ CADASTRAR EVENTO ONLINE ------");
+    /**
+     * Cadastra um evento presencial ou online (RF04, Tela 3). Cada campo é
+     * validado na hora em que é digitado.
+     *
+     * @param presencial {@code true} para presencial, {@code false} para online
+     * @throws SistemaEventosException se o código gerado já existir
+     * @throws IOException 
+     */
+    private void cadastrarEvento(boolean presencial) throws SistemaEventosException, IOException {
+        if (gerenciador.listarOrganizadores().isEmpty()) {
+            erro("Cadastre um organizador antes de criar eventos (menu Pessoas).");
+            return;
         }
-        String titulo = leitor.lerTexto("Título: ");
-        String descricao = leitor.lerTexto("Descrição: ");
+        titulo(presencial ? "CADASTRAR EVENTO PRESENCIAL" : "CADASTRAR EVENTO ONLINE");
+        String titulo = leitor.lerTexto("Título");
+        String descricao = leitor.lerTexto("Descrição");
         LocalDateTime dataHora = leitor.lerDataHora("Data e hora");
-        LocalDate dataLimite = leitor.lerDataLimite("Data-limite de inscrição", dataHora);
-        int vagas = leitor.lerInteiro("Número de vagas: ", 1, 5000);
-        String cpfOrganizador = leitor.lerCpf("CPF do organizador: ");
-        // busca já aqui para avisar se o CPF estiver errado antes de pedir o resto
-        gerenciador.buscarOrganizador(cpfOrganizador);
+        LocalDate dataLimite = leitor.lerDataLimite("Data limite: ", dataHora);
+        int vagas = leitor.lerInteiro("Número de vagas", 1, 5000);
+        Organizador organizador = lerOrganizador();
 
-        Evento ev;
+        Evento evento;
         if (presencial) {
-            String endereco = leitor.lerTexto("Endereço: ");
-            String sala = leitor.lerTexto("Sala: ");
-            ev = gerenciador.cadastrarEventoPresencial(titulo, descricao, dataHora, dataLimite,
-                    vagas, cpfOrganizador, endereco, sala);
+            String endereco = leitor.lerTexto("Endereço");
+            String sala = leitor.lerTexto("Sala");
+            evento = new EventoPresencial(gerenciador.gerarCodigoEvento(), titulo, descricao, dataHora,
+                    dataLimite, vagas, organizador, endereco, sala);
         } else {
-            String link = leitor.lerTexto("Link: ");
-            String plataforma = leitor.lerTexto("Plataforma: ");
-            ev = gerenciador.cadastrarEventoOnline(titulo, descricao, dataHora, dataLimite,
-                    vagas, cpfOrganizador, link, plataforma);
+            String link = lerLink("Link");
+            String plataforma = leitor.lerTexto("Plataforma");
+            evento = new EventoOnline(gerenciador.gerarCodigoEvento(), titulo, descricao, dataHora,
+                    dataLimite, vagas, organizador, link, plataforma);
         }
-        System.out.println("[OK] Evento " + ev.getCodigo() + " cadastrado com sucesso.");
+        gerenciador.cadastrarEvento(evento);
+        gerenciador.salvar();
+        System.out.println();
+        ok("Evento " + evento.getCodigo() + " cadastrado com sucesso.");
+    }
+
+        /**
+     * Lê um link até que comece com http:// ou https://.
+     *
+     * @param rotulo texto da pergunta
+     * @return o link válido
+     */
+    private String lerLink(String rotulo) {
+        while (true) {
+            String link = leitor.lerTexto(rotulo);
+            if (EventoOnline.linkValido(link)) {
+                return link;
+            }
+            erro("O link deve começar com http:// ou https://.");
+        }
     }
 
     /** Tela 5 (parte 1): lista os eventos em ordem de data e oferece ver os detalhes. */
@@ -326,7 +379,7 @@ public class Menu {
         System.out.printf("%-7s %-17s %-28s %-11s %-9s %s%n",
                 "CÓDIGO", "DATA", "TÍTULO", "TIPO", "VAGAS", "STATUS");
         for (Evento ev : eventos) {
-            String vagas = ev.getVagasDisponiveis() + "/" + ev.getVagas();
+            String vagas = ev.getVagasDisponiveis() + "/" + ev.getVagasDisponiveis();
             System.out.printf("%-7s %-17s %-28s %-11s %-9s %s%n",
                     ev.getCodigo(), ev.getDataHoraFormatada(), ev.getTitulo(),
                     ev.getTipo(), vagas, ev.getStatus());
@@ -358,13 +411,14 @@ public class Menu {
         System.out.println(" Inscrições até: " + ev.getDataLimiteFormatada());
         System.out.println(" " + ev.getInformacoesAcesso());
         System.out.println(" Organizador: " + org.getNome() + " - " + org.getCargo());
-        System.out.println(" Vagas: " + ev.getVagasDisponiveis() + " livres de " + ev.getVagas());
+        System.out.println(" Vagas: " + ev.getVagasDisponiveis() + " livres de " + ev.getVagasDisponiveis());
         System.out.println(" Status: " + ev.getStatus());
         System.out.println("------------------------------------------");
     }
 
-    /** Edita um campo do evento. Evento cancelado ou já realizado não é editado. */
-    private void editarEvento() throws SistemaEventosException {
+    /** Edita um campo do evento. Evento cancelado ou já realizado não é editado. 
+     * @throws IOException */
+    private void editarEvento() throws SistemaEventosException, IOException {
         String codigo = leitor.lerCodigoEvento("Código do evento a editar: ");
         Evento ev = gerenciador.buscarEvento(codigo);
         if (ev.getStatus() == StatusEvento.CANCELADO) {
@@ -403,7 +457,7 @@ public class Menu {
             case 4:
                 // não deixa colocar menos vagas do que já há de inscritos
                 int minimo = Math.max(1, ev.getQuantidadeConfirmadas());
-                ev.setVagas(leitor.lerInteiro("Novo número de vagas: ", minimo, 5000));
+                ev.setCapacidade(leitor.lerInteiro("Novo número de vagas: ", minimo, 5000));
                 break;
             case 5:
                 if (ev instanceof EventoPresencial) {
@@ -442,8 +496,9 @@ public class Menu {
 
     // ------------------------------ Inscrições (Uriel) ------------------------------
 
-    /** Tela 4: submenu Inscrições. */
-    public void menuInscricoes() {
+    /** Tela 4: submenu Inscrições. 
+     * @throws IOException */
+    public void menuInscricoes() throws IOException {
         int opcao;
         do {
             System.out.println();
@@ -478,8 +533,9 @@ public class Menu {
         } while (opcao != 0);
     }
 
-    /** Inscreve o participante e mostra os dados da inscrição. */
-    private void inscreverParticipante() throws SistemaEventosException {
+    /** Inscreve o participante e mostra os dados da inscrição. 
+     * @throws IOException */
+    private void inscreverParticipante() throws SistemaEventosException, IOException {
         System.out.println("--------- INSCREVER PARTICIPANTE ---------");
         String cpf = leitor.lerCpf("CPF do participante: ");
         String codigo = leitor.lerCodigoEvento("Código do evento: ");
@@ -493,8 +549,9 @@ public class Menu {
         System.out.println(" Vagas restantes: " + ev.getVagasDisponiveis());
     }
 
-    /** Cancela a inscrição e libera a vaga. */
-    private void cancelarInscricao() throws SistemaEventosException {
+    /** Cancela a inscrição e libera a vaga. 
+     * @throws IOException */
+    private void cancelarInscricao() throws SistemaEventosException, IOException {
         System.out.println("--------- CANCELAR INSCRIÇÃO ---------");
         String cpf = leitor.lerCpf("CPF do participante: ");
         String codigo = leitor.lerCodigoEvento("Código do evento: ");
@@ -506,7 +563,7 @@ public class Menu {
     private void listarInscritosDoEvento() throws SistemaEventosException {
         String codigo = leitor.lerCodigoEvento("Código do evento: ");
         Evento ev = gerenciador.buscarEvento(codigo);
-        List<Inscricao> inscritos = gerenciador.listarInscritos(codigo);
+        List<Inscricao> inscritos = ev.getInscricoesConfirmadas();
 
         System.out.println("------ INSCRITOS: " + ev.getCodigo() + " - " + ev.getTitulo() + " ------");
         if (inscritos.isEmpty()) {
@@ -521,14 +578,14 @@ public class Menu {
                     + " - " + p.getInstituicao() + presenca);
             numero++;
         }
-        System.out.println("Total: " + inscritos.size() + " inscritos de " + ev.getVagas() + " vagas.");
+        System.out.println("Total: " + inscritos.size() + " inscritos de " + ev.getVagasDisponiveis() + " vagas.");
     }
 
     /** Lista todas as inscrições de um participante (inclusive as canceladas). */
     private void listarInscricoesDoParticipante() throws SistemaEventosException {
         String cpf = leitor.lerCpf("CPF do participante: ");
         Participante p = gerenciador.buscarParticipante(cpf);
-        List<Inscricao> inscricoes = gerenciador.listarInscricoesDoParticipante(cpf);
+        List<Inscricao> inscricoes = gerenciador.listarInscricoesDe(cpf);
 
         System.out.println("------ INSCRIÇÕES DE " + p.getNome().toUpperCase() + " ------");
         if (inscricoes.isEmpty()) {
@@ -564,7 +621,7 @@ public class Menu {
             String cpf = leitor.lerCpfOuZero("CPF do participante (0 para voltar): ");
             while (!cpf.equals("0")) {
                 try {
-                    Inscricao inscricao = gerenciador.registrarPresenca(codigo, cpf);
+                    Inscricao inscricao = gerenciador.registrarPresenca(cpf, codigo);
                     System.out.println("[OK] Presença registrada: " + inscricao.getParticipante().getNome()
                             + " - " + ev.getTitulo() + ".");
                 } catch (SistemaEventosException e) {
@@ -590,7 +647,7 @@ public class Menu {
             System.out.println("2. Presença por evento");
             System.out.println("3. Exportar em CSV");
             System.out.println("0. Voltar");
-            opcao = leitor.lerInteiro("Escolha uma opção: ", 0, 2);
+            opcao = leitor.lerInteiro("Escolha uma opção: ", 0, 3);
 
             try {
                 switch (opcao) {
@@ -623,7 +680,7 @@ public class Menu {
         System.out.printf("%-7s %-28s %-9s %-9s %-6s %s%n", "CÓDIGO", "TÍTULO", "OCUPADAS", "LIVRES", "TOTAL", "STATUS");
         for (Evento ev : eventos) {
             System.out.printf("%-7s %-28s %-9d %-9d %-6d %s%n", ev.getCodigo(), ev.getTitulo(),
-                    ev.getQuantidadeConfirmadas(), ev.getVagasDisponiveis(), ev.getVagas(), ev.getStatus());
+                    ev.getQuantidadeConfirmadas(), ev.getVagasDisponiveis(), ev.getVagasDisponiveis(), ev.getStatus());
         }
     }
 
@@ -675,12 +732,39 @@ public class Menu {
             erro("Não foi possível gravar o arquivo: " + e.getMessage());
         }
     }
+
+    /**
+     * Lê um código de evento e o converte para maiúsculas.
+     *
+     * @param rotulo texto da pergunta
+     * @return o código em maiúsculas, por exemplo EV001
+     */
+    private String lerCodigoEvento(String rotulo) {
+        return leitor.lerTexto(rotulo).toUpperCase();
+    }
+
+    /** @param texto título da tela, mostrado entre traços */
+    private void titulo(String texto) {
+        System.out.println();
+        System.out.println("---------- " + texto + " ----------");
+    }
+
     // ------------------------------ toString / equals ------------------------------
 
     /** @return versão simples, só para cumprir o requisito */
     @Override
     public String toString() {
         return "Menu{gerenciador=" + gerenciador + "}";
+    }
+
+    /** @param mensagem mensagem de sucesso */
+    private void ok(String mensagem) {
+        System.out.println("[OK] " + mensagem);
+    }
+
+    /** @param mensagem mensagem de erro */
+    private void erro(String mensagem) {
+        System.out.println("  [ERRO] " + mensagem);
     }
 
     /**
