@@ -1,5 +1,6 @@
 package servico;
 
+import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -15,8 +16,6 @@ import excecao.InscricoesEncerradasException;
 import excecao.SistemaEventosException;
 import excecao.VagasEsgotadasException;
 import modelo.Evento;
-import modelo.EventoOnline;
-import modelo.EventoPresencial;
 import modelo.Inscricao;
 import modelo.Organizador;
 import modelo.Participante;
@@ -47,8 +46,9 @@ public class GerenciadorEventos {
      *
      * @param repositorio onde os dados são salvos e carregados
      * @throws SistemaEventosException se não conseguir ler o arquivo de dados
+     * @throws IOException 
      */
-    public GerenciadorEventos(Repositorio repositorio) throws SistemaEventosException {
+    public GerenciadorEventos(Repositorio repositorio) throws SistemaEventosException, IOException {
         if (repositorio == null) {
             throw new IllegalArgumentException("Repositório não pode ser nulo.");
         }
@@ -61,8 +61,9 @@ public class GerenciadorEventos {
      * Grava todos os dados.
      *
      * @throws SistemaEventosException se der erro ao gravar
+     * @throws IOException 
      */
-    public void salvar() throws SistemaEventosException {
+    public void salvar() throws SistemaEventosException, IOException {
         repositorio.salvar(dados);
     }
 
@@ -74,6 +75,7 @@ public class GerenciadorEventos {
      * @param p pessoa a cadastrar
      * @throws CadastroDuplicadoException se já existir alguém com o mesmo CPF
      * @throws SistemaEventosException    se der erro ao salvar
+     * @throws IOException 
      */
     public void cadastrarPessoa(Pessoa p) throws SistemaEventosException {
         if (p == null) {
@@ -84,7 +86,6 @@ public class GerenciadorEventos {
                     "Já existe uma pessoa cadastrada com o CPF " + p.getCpfFormatado() + ".");
         }
         dados.getPessoas().put(p.getCpf(), p);
-        salvar();
     }
 
     /**
@@ -102,6 +103,15 @@ public class GerenciadorEventos {
                     "Nenhuma pessoa encontrada com o CPF " + Pessoa.formatarCpf(chave) + ".");
         }
         return p;
+    }
+
+    /**
+     * @param cpf CPF com ou sem pontos e traço
+     * @return {@code true} se já houver alguém cadastrado com esse CPF
+     * @throws IllegalArgumentException se o CPF não tiver 11 dígitos
+     */
+    public boolean existePessoa(String cpf) {
+        return dados.getPessoas().containsKey(Pessoa.normalizarCpf(cpf));
     }
 
     /**
@@ -145,8 +155,9 @@ public class GerenciadorEventos {
      * @param cpf CPF da pessoa
      * @throws EntidadeNaoEncontradaException se o CPF não existir
      * @throws SistemaEventosException        se a pessoa não puder ser removida ou der erro ao salvar
+     * @throws IOException 
      */
-    public void removerPessoa(String cpf) throws SistemaEventosException {
+    public void removerPessoa(String cpf) throws SistemaEventosException, IOException {
         Pessoa p = buscarPessoa(cpf);
 
         for (Evento ev : dados.getEventos()) {
@@ -156,7 +167,7 @@ public class GerenciadorEventos {
             }
             if (p instanceof Participante) {
                 Optional<Inscricao> inscricao = ev.buscarInscricao((Participante) p);
-                if (inscricao.isPresent() && inscricao.get().isConfirmada()) {
+                if (inscricao.isPresent() && inscricao.get().estaConfirmada()) {
                     throw new SistemaEventosException(p.getNome() + " tem inscrição confirmada no evento "
                             + ev.getCodigo() + ". Cancele a inscrição antes de remover.");
                 }
@@ -164,7 +175,6 @@ public class GerenciadorEventos {
         }
 
         dados.getPessoas().remove(p.getCpf());
-        salvar();
     }
 
     /**
@@ -197,41 +207,30 @@ public class GerenciadorEventos {
      * @param sala           sala
      * @return o evento cadastrado
      * @throws SistemaEventosException se o organizador não existir ou der erro ao salvar
+     * @throws IOException 
      */
-    public Evento cadastrarEventoPresencial(String titulo, String descricao, LocalDateTime dataHora,
-                                            LocalDate dataLimite, int vagas, String cpfOrganizador,
-                                            String endereco, String sala) throws SistemaEventosException {
-        Organizador org = buscarOrganizador(cpfOrganizador);
-        Evento ev = new EventoPresencial(dados.gerarCodigoEvento(), titulo, descricao, dataHora,
-                dataLimite, vagas, org, endereco, sala);
-        dados.getEventos().add(ev);
-        salvar();
-        return ev;
+     /**
+     * Cadastra um evento presencial ou online.
+     *
+     * @param evento evento a cadastrar
+     * @throws IOException 
+     * @throws SistemaEventosException 
+     */
+    public void cadastrarEvento(Evento evento) throws SistemaEventosException, IOException {
+        if (dados.getEventos().contains(evento)) {
+            throw new CadastroDuplicadoException("Já existe um evento com o código " + evento.getCodigo() + ".");
+        }
+        dados.getEventos().add(evento);
     }
 
     /**
-     * Cadastra um evento online.
+     * Gera o código do próximo evento. Chame logo antes de criar o objeto
+     * {@link Evento} que será cadastrado.
      *
-     * @param titulo         título
-     * @param descricao      descrição
-     * @param dataHora       data e hora do evento
-     * @param dataLimite     data-limite de inscrição
-     * @param vagas          quantidade de vagas
-     * @param cpfOrganizador CPF do organizador
-     * @param link           link de acesso
-     * @param plataforma     plataforma (Meet, Zoom...)
-     * @return o evento cadastrado
-     * @throws SistemaEventosException se o organizador não existir ou der erro ao salvar
+     * @return o próximo código, por exemplo EV004
      */
-    public Evento cadastrarEventoOnline(String titulo, String descricao, LocalDateTime dataHora,
-                                        LocalDate dataLimite, int vagas, String cpfOrganizador,
-                                        String link, String plataforma) throws SistemaEventosException {
-        Organizador org = buscarOrganizador(cpfOrganizador);
-        Evento ev = new EventoOnline(dados.gerarCodigoEvento(), titulo, descricao, dataHora,
-                dataLimite, vagas, org, link, plataforma);
-        dados.getEventos().add(ev);
-        salvar();
-        return ev;
+    public String gerarCodigoEvento() {
+        return dados.gerarCodigoEvento();
     }
 
     /**
@@ -253,6 +252,19 @@ public class GerenciadorEventos {
     }
 
     /**
+     * @return só os organizadores, em ordem alfabética de nome
+     */
+    public List<Organizador> listarOrganizadores() {
+        List<Organizador> organizadores = new ArrayList<>();
+        for (Pessoa pessoa : listarPessoas()) {
+            if (pessoa instanceof Organizador) {
+                organizadores.add((Organizador) pessoa);
+            }
+        }
+        return organizadores;
+    }
+
+    /**
      * Lista os eventos em ordem de data. Usa o compareTo do Evento.
      *
      * @return lista ordenada dos eventos
@@ -269,21 +281,23 @@ public class GerenciadorEventos {
         return dados.getEventos().size();
     }
 
-    /**
-     * Cancela um evento e todas as inscrições dele.
+   /**
+     * Cancela um evento e todas as suas inscrições (RN07).
      *
      * @param codigo código do evento
-     * @return o evento cancelado
-     * @throws SistemaEventosException se o evento não existir, já estiver cancelado ou der erro ao salvar
+     * @return quantas inscrições confirmadas foram canceladas
+     * @throws EntidadeNaoEncontradaException se o evento não existir
+     * @throws SistemaEventosException        se o evento já estiver cancelado ou realizado
      */
-    public Evento cancelarEvento(String codigo) throws SistemaEventosException {
-        Evento ev = buscarEvento(codigo);
-        if (ev.getStatus() == StatusEvento.CANCELADO) {
-            throw new SistemaEventosException("O evento " + ev.getCodigo() + " já está cancelado.");
+    public int cancelarEvento(String codigo) throws SistemaEventosException {
+        Evento evento = buscarEvento(codigo);
+        if (evento.getStatus() != StatusEvento.ABERTO) {
+            throw new SistemaEventosException("O evento " + evento.getCodigo() + " já está "
+                    + evento.getStatus().getDescricao().toLowerCase() + ".");
         }
-        ev.cancelar();
-        salvar();
-        return ev;
+        int canceladas = evento.getQuantidadeConfirmadas();
+        evento.cancelar();
+        return canceladas;
     }
 
     /**
@@ -309,14 +323,15 @@ public class GerenciadorEventos {
      * @param codigo código do evento
      * @return a inscrição confirmada
      * @throws SistemaEventosException se alguma regra for quebrada ou der erro ao salvar
+     * @throws IOException 
      */
-    public Inscricao inscrever(String cpf, String codigo) throws SistemaEventosException {
+    public Inscricao inscrever(String cpf, String codigo) throws SistemaEventosException, IOException {
         Participante p = buscarParticipante(cpf);
         Evento ev = buscarEvento(codigo);
         ev.atualizarStatus(LocalDateTime.now());
 
         // confere o prazo e o status
-        if (!ev.inscricoesAbertas(LocalDate.now())) {
+        if (!ev.aceitaInscricao(LocalDate.now())) {
             throw new InscricoesEncerradasException("As inscrições para \"" + ev.getTitulo()
                     + "\" estão encerradas (evento " + ev.getStatus() + ", prazo até "
                     + ev.getDataLimiteFormatada() + ").");
@@ -324,7 +339,7 @@ public class GerenciadorEventos {
 
         // só pode ter uma inscrição confirmada por evento
         Optional<Inscricao> anterior = ev.buscarInscricao(p);
-        if (anterior.isPresent() && anterior.get().isConfirmada()) {
+        if (anterior.isPresent() && anterior.get().estaConfirmada()) {
             throw new InscricaoDuplicadaException(p.getNome() + " já está inscrito(a) neste evento.");
         }
 
@@ -334,15 +349,15 @@ public class GerenciadorEventos {
         }
 
         Inscricao inscricao;
+        LocalDateTime agora = LocalDateTime.now();
         if (anterior.isPresent()) {
             // ja tinha cancelado antes, entao so reativa a mesma inscrição
             inscricao = anterior.get();
-            inscricao.reativar();
+            inscricao.reativar(agora);
         } else {
-            inscricao = new Inscricao(p, ev);
+            inscricao = new Inscricao(p, ev, agora);
             ev.adicionarInscricao(inscricao);
         }
-        salvar();
         return inscricao;
     }
 
@@ -352,15 +367,16 @@ public class GerenciadorEventos {
      *
      * @param cpf    CPF do participante
      * @param codigo código do evento
-     * @throws SistemaEventosException se não houver inscrição confirmada, se a presença já foi registrada
+     * @throws SistemaEventosException se não houver inscrição confirmada, se a presença já foi da
      *                                 ou se der erro ao salvar
+     * @throws IOException 
      */
-    public void cancelarInscricao(String cpf, String codigo) throws SistemaEventosException {
+    public void cancelarInscricao(String cpf, String codigo) throws SistemaEventosException, IOException {
         Participante p = buscarParticipante(cpf);
         Evento ev = buscarEvento(codigo);
 
         Optional<Inscricao> inscricao = ev.buscarInscricao(p);
-        if (!inscricao.isPresent() || !inscricao.get().isConfirmada()) {
+        if (!inscricao.isPresent() || !inscricao.get().estaConfirmada()) {
             throw new EntidadeNaoEncontradaException(p.getNome() + " não tem inscrição confirmada no evento "
                     + ev.getCodigo() + ".");
         }
@@ -368,71 +384,53 @@ public class GerenciadorEventos {
             throw new SistemaEventosException("Não é possível cancelar: a presença já foi registrada.");
         }
         inscricao.get().cancelar();
-        salvar();
+
     }
 
     /**
-     * Lista os inscritos confirmados de um evento.
-     *
-     * @param codigo código do evento
-     * @return as inscrições confirmadas
-     * @throws EntidadeNaoEncontradaException se o evento não existir
-     */
-    public List<Inscricao> listarInscritos(String codigo) throws EntidadeNaoEncontradaException {
-        Evento ev = buscarEvento(codigo);
-        return ev.getInscricoesConfirmadas();
-    }
-
-    /**
-     * Lista todas as inscrições de um participante, em todos os eventos.
-     * Mostra as canceladas também, pra pessoa ver o histórico.
+     * Lista as inscrições de um participante em todos os eventos, confirmadas
+     * ou canceladas, em ordem de data do evento.
      *
      * @param cpf CPF do participante
-     * @return lista de inscrições (em ordem de data dos eventos)
-     * @throws EntidadeNaoEncontradaException se o CPF não for de um participante
+     * @return as inscrições do participante
+     * @throws EntidadeNaoEncontradaException se o participante não existir
      */
-    public List<Inscricao> listarInscricoesDoParticipante(String cpf) throws EntidadeNaoEncontradaException {
-        Participante p = buscarParticipante(cpf);
-        List<Inscricao> lista = new ArrayList<>();
-        for (Evento ev : listarEventos()) {
-            Optional<Inscricao> inscricao = ev.buscarInscricao(p);
+    public List<Inscricao> listarInscricoesDe(String cpf) throws EntidadeNaoEncontradaException {
+        Participante participante = buscarParticipante(cpf);
+        List<Inscricao> resultado = new ArrayList<>();
+        for (Evento evento : listarEventos()) {
+            Optional<Inscricao> inscricao = evento.buscarInscricao(participante);
             if (inscricao.isPresent()) {
-                lista.add(inscricao.get());
+                resultado.add(inscricao.get());
             }
         }
-        return lista;
+        return resultado;
     }
+    
 
-    /**
-     * Registra a presença (check-in) de um participante.
+     /**
+     * Registra a presença de um participante no evento (check-in).
      *
-     * @param codigo código do evento
      * @param cpf    CPF do participante
+     * @param codigo código do evento
      * @return a inscrição com a presença registrada
-     * @throws SistemaEventosException se o evento não existir, estiver cancelado, não houver inscrição
-     *                                 confirmada, a presença já tiver sido registrada ou der erro ao salvar
+     * @throws EntidadeNaoEncontradaException se não houver inscrição confirmada
+     * @throws SistemaEventosException        se a presença já tiver sido registrada
      */
-    public Inscricao registrarPresenca(String codigo, String cpf) throws SistemaEventosException {
-        Evento ev = buscarEvento(codigo);
-        if (ev.getStatus() == StatusEvento.CANCELADO) {
-            throw new SistemaEventosException("O evento " + ev.getCodigo() + " foi cancelado.");
-        }
-
-        Optional<Inscricao> inscricao = ev.buscarInscricaoConfirmada(Pessoa.normalizarCpf(cpf));
+    public Inscricao registrarPresenca(String cpf, String codigo) throws SistemaEventosException {
+        Participante participante = buscarParticipante(cpf);
+        Evento evento = buscarEvento(codigo);
+        Optional<Inscricao> inscricao = evento.buscarInscricaoConfirmada(participante);
         if (!inscricao.isPresent()) {
-            throw new EntidadeNaoEncontradaException("Nenhuma inscrição confirmada para este CPF neste evento.");
+            throw new EntidadeNaoEncontradaException("Nenhuma inscrição confirmada de "
+                    + participante.getNome() + " neste evento.");
         }
-
-        try {
-            inscricao.get().registrarPresenca();
-        } catch (IllegalStateException e) {
-            // transformo na exceção do sistema pro menu tratar igual as outras
-            throw new SistemaEventosException(e.getMessage());
+        if (inscricao.get().isPresente()) {
+            throw new SistemaEventosException("A presença de " + participante.getNome() + " já foi registrada.");
         }
-        salvar();
+        inscricao.get().registrarPresenca();
         return inscricao.get();
     }
-
     // ================================ toString / equals ================================
 
     /** @return quantidade de pessoas e eventos carregados */
