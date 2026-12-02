@@ -1,5 +1,7 @@
 package app;
 
+import java.io.IOException;
+
 import excecao.SistemaEventosException;
 import persistencia.RepositorioArquivo;
 import servico.GerenciadorEventos;
@@ -20,8 +22,9 @@ public class Main {
      * Começa o programa.
      *
      * @param args não usado
+     * @throws IOException 
      */
-    public static void main(String[] args) {
+    public static void main(String[] args) throws IOException {
         GerenciadorEventos gerenciador;
         try {
             // O GerenciadorEventos carrega os dados no construtor.
